@@ -192,10 +192,10 @@ export default function Print() {
             })}
           </tbody>
         </table>
-        <div className="sig">
-          <div>{dateLine}<br />Mengetahui,</div>
-          <div><br />Kepala SMPIT Imam Syafi'i<br /><br /><br /><br /><u>{m.branding.kepsekSMP}</u></div>
-          <div><br />Kepala TDP Kampung Santri<br /><br /><br /><br /><u>{m.branding.kepsekTDP}</u></div>
+        <div style={{ textAlign: 'center', marginTop: 28 }}>{dateLine}<br />Mengetahui,</div>
+        <div className="sig" style={{ marginTop: 4 }}>
+          <div>Kepala SMPIT Imam Syafi'i<br /><br /><br /><br /><u>{m.branding.kepsekSMP}</u></div>
+          <div>Kepala TDP Kampung Santri<br /><br /><br /><br /><u>{m.branding.kepsekTDP}</u></div>
         </div>
       </div>
     );
