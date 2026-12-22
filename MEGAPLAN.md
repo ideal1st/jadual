@@ -340,3 +340,51 @@ UI: per-subject "Hari/Jam" editor — 6 day chips + a jam input (e.g. `1-4` or `
 
 - Node esbuild harness (same pattern as before): ARB → only 2+2; unsplittable 3-JP → single contiguous block; TIK VIII-B & X-B same slot when feasible (soft) with fallback proven when infeasible; PJK only lands SENIN–RABU; 264/264 target with 0 clashes.
 - UI: Split/Min edits persist; Pasangan editor round-trips; Hari/Jam editor round-trips; preflight blocks on a deliberately broken pin; archived docs unaffected.
+
+## Megaplan — Asatidzah joint-class listing + zebra rows (proposed)
+
+**Problem.** In Jadwal Asatidzah, a teacher's cell shows only ONE rombel under
+the subject — but for joint subjects (any `jointOk` subject, not just PJK) the
+teacher runs several rombels together at that slot. The Excel convention lists
+all of them: `PENJASORKES / IX + XII`. Currently `cells(jam)` in `teacherDoc`
+picks a single cell via `find()`, so the rest are invisible.
+
+**Goal.** Every co-located same-subject group appears under the subject as
+`ROMBEL + ROMBEL (+ …)` — generic for any subject, derived from the schedule,
+no per-subject config. Plus the Excel-style alternating grey band per pair of
+jam rows.
+
+### A. Joint-group rombel listing (teacherDoc)
+
+- `cells(jam)` collects ALL cells for the teacher at `(day, slotIdx)` instead
+  of `find()` — group by `subjectId`.
+- Subject row unchanged. Rombel row joins the group's rombel labels with
+  ` + `, ordered by `rombel.order` → `VII + X-A`, `VIII-A + XI`, `IX + XII`,
+  TIK `VIII-B + X-B`, JUR joint pins, and any future jointOk subject all work
+  identically.
+- Non-joint subjects: group has one member → single label as today. No
+  `jointPairs` dependency — coincidental co-placement lists too (that's what
+  the teacher actually runs).
+- Edge — two DIFFERENT subjects at the same slot (clash, only possible by
+  manual edit): render the first subject's name; validation already flags the
+  clash. Not worth a special UI.
+
+### B. Zebra striping (corrected: applies to BOTH Kelas & Asatidzah)
+
+- The SECOND sub-row of every jam block is shaded light grey — that's the
+  teacher-name row in the Kelas doc and the rombel(s) row in the Asatidzah
+  doc (both are the `-t` `<tr>` with `.tch` cells). Subject rows stay white →
+  alternating look down the table.
+- Break rows, all-tahfizh rows, and `.black` cells stay unshaded.
+- CSS `.doc .grid2 tr.zx td:not(.black) { background:#f2f2f2; }` added to
+  `theme.css` AND mirrored into `DOC_CSS` in `archive.ts` (archived copies
+  must render identically; `print-color-adjust: exact` already covers
+  printing).
+
+### Verification
+
+- Teacher doc for the PJK teacher shows the three paired groups; TIK teacher
+  shows `VIII-B + X-B`; JUR co-pins list both rombels.
+- Zebra visible on jam 3–4 and 7–8 blocks in-browser and in a printed/archived
+  copy; class docs unchanged.
+- `npx tsc -b` + `npm run build` clean.

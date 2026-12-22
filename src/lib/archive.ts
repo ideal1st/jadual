@@ -14,6 +14,8 @@ body { margin: 0; font-family: 'Times New Roman', serif; color: #000; background
 .doc table { border-collapse: collapse; width: 100%; }
 .doc table.grid2 td, .doc table.grid2 th { border: 1px solid #000; padding: 2px 4px; font-size: 11px; text-align: center; }
 .doc td.black { background: #000 !important; }
+.doc table.grid2 tr.zx td:not(.black) { background: #f2f2f2; }
+.doc table.grid2 thead th { background: #f2f2f2; }
 .doc .subj { font-weight: bold; font-size: 11px; }
 .doc .tch { font-size: 10px; }
 .doc .mut { color: #555; }

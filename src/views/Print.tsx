@@ -3,7 +3,7 @@ import { useMasters, useSemester, useStore } from '../store';
 import { ArchivedDoc, Day, DAYS, Rombel, ScheduleCell, Semester, Teacher, uid } from '../types';
 import { materializeWeek, maxJam } from '../lib/template';
 import { subjectById, teacherById } from '../lib/curriculum';
-import { printAlias, printName } from '../lib/aliases';
+import { printAlias } from '../lib/aliases';
 import { archiveLabel, ensureSnapshot, inlineImages, serializeBundle } from '../lib/archive';
 
 type DocKind = 'kelas' | 'asatidzah' | 'rekap';
@@ -24,7 +24,7 @@ export default function Print() {
   const jamRows = maxJam(sem.time);
   const refDay = materializeDayRef(week);
 
-  interface DayCell { day: Day; black?: boolean; tahfizh?: boolean; cell?: ScheduleCell }
+  interface DayCell { day: Day; black?: boolean; tahfizh?: boolean; cell?: ScheduleCell; group?: string[] }
   const slotAt = (day: Day, jam: number) => week[day].find(s => s.jam === jam);
   const slotIdxAt = (day: Day, jam: number) => week[day].findIndex(s => s.jam === jam);
 
@@ -97,7 +97,7 @@ export default function Print() {
                     <td key={i} className="subj">{c.cell ? printAlias(subjectById(m.subjects, c.cell.subjectId)!) : ''}</td>,
                   )}
                 </tr>,
-                <tr key={`${ri}-t`}>
+                <tr key={`${ri}-t`} className="zx">
                   {allTfz ? (
                     <td colSpan={6}>Asatidzah Tahfizh</td>
                   ) : cells.map((c, i) =>
@@ -146,7 +146,15 @@ export default function Print() {
         if (!slot) return { day, black: true };
         if (slot.kind === 'tahfizh') return { day, tahfizh: true };
         const found = sem.schedule.find(c => c.day === day && c.slotIdx === slotIdxAt(day, jam) && c.teacherId === t.id);
-        return { day, cell: found };
+        const group = found
+          ? sem.schedule
+              .filter(c => c.day === day && c.slotIdx === slotIdxAt(day, jam) && c.teacherId === t.id && c.subjectId === found.subjectId)
+              .map(c => rombels.findIndex(r => r.id === c.rombelId))
+              .filter(i => i >= 0)
+              .sort((a, b) => a - b)
+              .map(i => rombels[i].label)
+          : [];
+        return { day, cell: found, group };
       });
     return (
       <div className="doc" key={t.id}>
@@ -180,13 +188,13 @@ export default function Print() {
                   {allTfz ? <td colSpan={6}><b>TAHFIZH AL-QUR'AN</b></td> :
                     cs.map((c, i) => c.black ? <td key={i} className="black" /> :
                       c.tahfizh ? <td key={i}><b>{t.duties.tahfizh ? 'TAHFIZH' : ''}</b></td> :
-                      <td key={i} className="subj">{c.cell ? printName(subjectById(m.subjects, c.cell.subjectId)!) : ''}</td>)}
+                      <td key={i} className="subj">{c.cell ? printAlias(subjectById(m.subjects, c.cell.subjectId)!) : ''}</td>)}
                 </tr>,
-                <tr key={`${ri}-t`}>
+                <tr key={`${ri}-t`} className="zx">
                   {allTfz ? <td colSpan={6}>{t.duties.tahfizh ? `Tahfizh ${t.duties.tahfizh}` : ''}</td> :
                     cs.map((c, i) => c.black ? <td key={i} className="black" /> :
                       c.tahfizh ? <td key={i}>{t.duties.tahfizh ?? ''}</td> :
-                      <td key={i} className="tch">{c.cell ? rombels.find(r => r.id === c.cell!.rombelId)?.label : ''}</td>)}
+                      <td key={i} className="tch">{c.group?.length ? c.group.join(' + ') : ''}</td>)}
                 </tr>,
               ];
             })}
