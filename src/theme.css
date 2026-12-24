@@ -92,5 +92,7 @@ label.f > input, label.f > select { color: var(--ink); }
   nav.side, .toolbar, .no-print { display: none !important; }
   main { padding: 0; }
   .doc { page-break-after: always; width: auto; margin: 0; padding: 0; }
+  body.printing-doc main > :not(.print-area) { display: none !important; }
+  body.printing-doc .print-area { border: none; padding: 0; }
   @page { size: A4 landscape; margin: 10mm; }
 }

@@ -42,7 +42,12 @@ export default function Struktur() {
     <>
       <div className="row toolbar">
         <h2 style={{ marginRight: 'auto' }}>Struktur Kurikulum — {sem.label}</h2>
-        <button onClick={() => window.print()}>Cetak untuk approval</button>
+        <button onClick={() => {
+          document.body.classList.add('printing-doc');
+          const off = () => { document.body.classList.remove('printing-doc'); window.removeEventListener('afterprint', off); };
+          window.addEventListener('afterprint', off);
+          window.print();
+        }}>Cetak untuk approval</button>
         <button onClick={doArchive}>📦 Arsipkan</button>
         {m.frozen && <span className="tag">Master beku</span>}
         {archMsg && <span className="tag ok">{archMsg}</span>}
