@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useMasters, useSemester, useStore } from '../store';
 import { ArchivedDoc, uid } from '../types';
 import { categoryBreakdown, curriculumJP } from '../lib/curriculum';
+import { titleCase } from '../lib/aliases';
 import { archiveLabel, ensureSnapshot, inlineImages, serializeBundle } from '../lib/archive';
 
 export default function Struktur() {
@@ -122,8 +123,10 @@ export default function Struktur() {
               <tr><td></td><td><b>Total</b></td>{totals.map((t, i) => <td key={i}><b>{t}</b></td>)}</tr>
             </tbody>
           </table>
-          <div className="sig">
-            <div>{m.branding.kota}, ………………<br />Mengetahui,<br />Pimpinan {m.branding.pesantren}<br /><br /><br /><br /><u>…………………………</u></div>
+          <div style={{ textAlign: 'center', marginTop: 28 }}>{m.branding.kota}, ………………</div>
+          <div className="sig" style={{ marginTop: 4 }}>
+            <div><br />Kepala Divisi Kurikulum<br /><br /><br /><br /><u>…………………………</u></div>
+            <div>Mengetahui,<br />Pengasuh {titleCase(m.branding.pesantren)}<br /><br /><br /><br /><u>…………………………</u></div>
           </div>
         </div>
       </div>

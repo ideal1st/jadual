@@ -31,3 +31,7 @@ export const printName = (s: Subject): string => s.name.toUpperCase();
 
 /** Short display name: first alias when present, else the full name (uppercased). */
 export const printAlias = (s: Subject): string => (s.aliases[0] ?? s.name).toUpperCase();
+
+/** Nominal caps: initial of each word capitalized (apostrophes don't split words). */
+export const titleCase = (s: string): string =>
+  s.toLowerCase().replace(/(^|[\s-])(\w)/g, (_, p, c) => p + c.toUpperCase());
