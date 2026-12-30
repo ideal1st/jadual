@@ -41,6 +41,24 @@ export function validate(sem: Semester, subjects: Subject[], teachers: Teacher[]
       issues.push({ level: 'warn', msg: `${rName(a.rombelId)} ${subName(a.subjectId)}: guru nonaktif/tidak dikenal` });
   }
 
+  // Variant declarations: valid variant subject, sane counts, no stray cell tags
+  for (const a of sem.assignments) {
+    const vars = a.variants ?? [];
+    const total = vars.reduce((n, x) => n + x.n, 0);
+    if (total > a.jp)
+      issues.push({ level: 'warn', msg: `${rName(a.rombelId)} ${subName(a.subjectId)}: varian total ${total} JP > ${a.jp} JP` });
+    for (const v of vars) {
+      const vs = subjects.find(x => x.id === v.subjectId);
+      if (!vs) issues.push({ level: 'warn', msg: `${rName(a.rombelId)} ${subName(a.subjectId)}: varian tak dikenal ${v.subjectId}` });
+      else if (vs.variantOf !== a.subjectId)
+        issues.push({ level: 'warn', msg: `${rName(a.rombelId)} ${subName(a.subjectId)}: ${vs.name} bukan varian mapel ini` });
+    }
+  }
+  const declByKey = new Map(sem.assignments.map(a => [`${a.rombelId}|${a.subjectId}`, new Set((a.variants ?? []).map(v => v.subjectId))]));
+  for (const c of sem.schedule)
+    if (c.variantId && !declByKey.get(`${c.rombelId}|${c.subjectId}`)?.has(c.variantId))
+      issues.push({ level: 'warn', msg: `${rName(c.rombelId)} ${subName(c.subjectId)} @${c.day}#${c.slotIdx}: varian ${subName(c.variantId)} tidak dideklarasikan` });
+
   // Cells with no assignment
   for (const c of sem.schedule)
     if (!sem.assignments.some(a => a.rombelId === c.rombelId && a.subjectId === c.subjectId && a.teacherId === c.teacherId))

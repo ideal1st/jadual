@@ -17,6 +17,7 @@ export interface Subject {
   minBlock?: number;    // default 1; split remainders < minBlock merge into the last block
   allowedDays?: Day[];  // empty/undefined = all days
   allowedJams?: number[]; // jam numbers 1-8; empty = all
+  variantOf?: ID;    // display variant of a parent subject (e.g. IKP-PKM → IKP); no own curriculum row
 }
 
 export interface Teacher {
@@ -79,6 +80,7 @@ export interface Assignment {
   teacherId: ID;
   jp: number;
   pinnedSlots?: { day: Day; slotIdx: number }[];
+  variants?: { subjectId: ID; n: number }[]; // n of this JP display under a variant name (e.g. 2 of 4 IKP → IKP-PKM)
 }
 
 export interface ScheduleCell {
@@ -89,6 +91,7 @@ export interface ScheduleCell {
   teacherId: ID;
   locked?: boolean;
   joint?: string; // joint-group id when placed as part of a designated pair (immovable in repair)
+  variantId?: ID; // renders as this variant subject; quota/clashes still keyed on subjectId
 }
 
 export interface MasterSnapshot {

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMasters, useSemester, useStore } from '../store';
 import { materializeWeek } from '../lib/template';
 import { DAYS, Day } from '../types';
-import { curriculumJP, subjectById, teacherById } from '../lib/curriculum';
+import { applyVariantTags, curriculumJP, subjectById, teacherById } from '../lib/curriculum';
 
 export default function Pengampu() {
   const { data, updateSemester } = useStore();
@@ -15,13 +15,17 @@ export default function Pengampu() {
   const [pinMenu, setPinMenu] = useState<{ subjectId: string; rombelId: string; x: number; y: number } | null>(null);
   const [pinDay, setPinDay] = useState<Day>('SABTU');
   const [pinSlot, setPinSlot] = useState(-1);
+  const [varMenu, setVarMenu] = useState<{ subjectId: string; rombelId: string; x: number; y: number } | null>(null);
+  const [varSub, setVarSub] = useState('');
+  const [varN, setVarN] = useState(1);
 
   useEffect(() => {
-    if (!pinMenu) return;
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setPinMenu(null); };
+    const menu = pinMenu ?? varMenu;
+    if (!menu) return;
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPinMenu(null); setVarMenu(null); } };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [pinMenu]);
+  }, [pinMenu, varMenu]);
 
   if (!data || !m || !sem) return <p>Pilih semester dulu.</p>;
 
@@ -60,6 +64,16 @@ export default function Pengampu() {
       s.assignments = s.assignments.filter(z => !(z.subjectId === a.subjectId && z.rombelId === a.rombelId));
       s.schedule = s.schedule.filter(c => !(c.subjectId === a.subjectId && c.rombelId === a.rombelId));
     });
+
+  const setVariants = (a: { subjectId: string; rombelId: string }, vars: { subjectId: string; n: number }[]) =>
+    updateSemester(s => {
+      const x = s.assignments.find(z => z.subjectId === a.subjectId && z.rombelId === a.rombelId);
+      if (!x) return;
+      if (vars.length) x.variants = vars; else delete x.variants;
+      applyVariantTags(s);
+    });
+
+  const variantOpts = (sid: string) => m.subjects.filter(v => v.variantOf === sid);
 
   const setPins = (a: { subjectId: string; rombelId: string }, pins: { day: Day; slotIdx: number }[]) =>
     updateSemester(s => {
@@ -131,6 +145,13 @@ export default function Pengampu() {
                         ? <input className="jp" type="text" value={a.jp} onChange={e => setJP(a, +e.target.value)} />
                         : <b>{curriculumJP(sem, a.subjectId, r.id)}</b>}</td>
                       <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                        {variantOpts(a.subjectId).length > 0 && (
+                          <button className={`sm${a.variants?.length ? ' primary' : ''}`}
+                            title={a.variants?.length
+                              ? `Varian: ${a.variants.map(v => `${v.n}×${subjectById(m.subjects, v.subjectId)?.code ?? '?'}`).join(', ')}`
+                              : 'Pecah nama — sebagian JP tampil dgn nama lain'}
+                            onClick={e => { e.stopPropagation(); setVarSub(''); setVarN(1); setVarMenu({ subjectId: a.subjectId, rombelId: a.rombelId, x: e.clientX, y: e.clientY }); }}>🏷</button>
+                        )}
                         {extra && <button className={`sm${a.pinnedSlots?.length ? ' primary' : ''}`}
                           title={a.pinnedSlots?.length ? `Ter-pin (${a.pinnedSlots.length}) — klik untuk atur` : 'Atur pin slot'}
                           onClick={e => { e.stopPropagation(); setPinDay('SABTU'); setPinSlot(-1); setPinMenu({ subjectId: a.subjectId, rombelId: a.rombelId, x: e.clientX, y: e.clientY }); }}>📌</button>}
@@ -201,6 +222,49 @@ export default function Pengampu() {
                 </select>
                 <button className="sm primary" disabled={pinSlot < 0 || pins.some(p => p.day === pinDay && p.slotIdx === pinSlot)}
                   onClick={() => { setPins(a, [...pins, { day: pinDay, slotIdx: pinSlot }]); setPinSlot(-1); }}>+ Pin</button>
+              </div>
+            </div>
+          </>
+        );
+      })()}
+
+      {varMenu && (() => {
+        const a = sem.assignments.find(x => x.subjectId === varMenu.subjectId && x.rombelId === varMenu.rombelId);
+        if (!a) return null;
+        const vars = a.variants ?? [];
+        const opts = variantOpts(a.subjectId).filter(v => !vars.some(x => x.subjectId === v.id));
+        return (
+          <>
+            <div style={{ position: 'fixed', inset: 0, zIndex: 40 }} onClick={() => setVarMenu(null)} />
+            <div className="card" style={{
+              position: 'fixed', zIndex: 50, width: 330,
+              left: Math.max(8, Math.min(varMenu.x, window.innerWidth - 350)),
+              top: Math.max(8, Math.min(varMenu.y, window.innerHeight - 300)),
+              border: '2px solid var(--green-2)', boxShadow: '0 8px 28px rgba(0,0,0,.25)',
+            }}>
+              <div className="row">
+                <b>🏷 Varian — {subjectById(m.subjects, a.subjectId)?.name} ({rombels.find(r => r.id === a.rombelId)?.label})</b>
+                <button className="sm" onClick={() => setVarMenu(null)}>tutup</button>
+              </div>
+              <p className="mut" style={{ margin: '6px 0', fontSize: 11 }}>
+                Sebagian JP tampil di jadwal dengan nama lain — kuota tetap dihitung ke mapel ini.
+              </p>
+              {vars.length === 0 && <p className="mut" style={{ margin: '6px 0' }}>Belum ada varian.</p>}
+              {vars.map((v, k) => (
+                <div className="row" key={k} style={{ justifyContent: 'space-between', margin: '4px 0' }}>
+                  <span>{subjectById(m.subjects, v.subjectId)?.name} × {v.n} JP</span>
+                  <button className="sm danger" onClick={() => setVariants(a, vars.filter((_, j) => j !== k))}>×</button>
+                </div>
+              ))}
+              <div className="row" style={{ marginTop: 8 }}>
+                <select value={varSub} onChange={e => setVarSub(e.target.value)}>
+                  <option value="">Varian…</option>
+                  {opts.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                </select>
+                <input type="number" className="jp" min={1} max={a.jp} value={varN}
+                  onChange={e => setVarN(Math.max(1, Math.min(a.jp, +e.target.value || 1)))} />
+                <button className="sm primary" disabled={!varSub || varN < 1}
+                  onClick={() => { setVariants(a, [...vars, { subjectId: varSub, n: varN }]); setVarSub(''); setVarN(1); }}>＋</button>
               </div>
             </div>
           </>

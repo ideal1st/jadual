@@ -80,6 +80,15 @@ export default function MasterData() {
                           onChange={e => setJamDraft({ ...jamDraft, [s.id]: e.target.value })}
                           onBlur={e => updSubject(s.id, x => { x.allowedJams = parseJams(e.target.value); })} />
                       </div>
+                      <div className="row" style={{ marginTop: 6 }}>
+                        <label className="mut" title="Mapel ini menggantikan label parent di jadwal — tanpa JP sendiri (mis. IKP-PKM → IKP)">Varian dari</label>
+                        <select value={s.variantOf ?? ''}
+                          onChange={e => updSubject(s.id, x => { x.variantOf = e.target.value || undefined; })}>
+                          <option value="">—</option>
+                          {data.subjects.filter(p => p.id !== s.id && !p.variantOf)
+                            .map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        </select>
+                      </div>
                     </div>
                     {s.jointOk && (
                       <div>

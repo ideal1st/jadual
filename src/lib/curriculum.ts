@@ -56,6 +56,30 @@ export function reconcileAssignments(
   return { removed, resynced };
 }
 
+/** Enforce declared variant counts on scheduled cells: keeps existing valid
+ *  tags (up to each declared n), drops undeclared/excess tags, tags the rest.
+ *  Variant cells still count under the parent subject for quotas/clashes. */
+export function applyVariantTags(sem: Semester): void {
+  for (const a of sem.assignments) {
+    const cells = sem.schedule.filter(c => c.rombelId === a.rombelId && c.subjectId === a.subjectId);
+    const declared = new Map((a.variants ?? []).map(v => [v.subjectId, v.n]));
+    const used = new Map<ID, number>();
+    for (const c of cells) {
+      if (!c.variantId) continue;
+      const n = used.get(c.variantId) ?? 0;
+      if (n < (declared.get(c.variantId) ?? 0)) used.set(c.variantId, n + 1);
+      else delete c.variantId;
+    }
+    for (const [vid, n] of declared) {
+      let need = n - (used.get(vid) ?? 0);
+      for (const c of cells) {
+        if (need <= 0) break;
+        if (!c.variantId) { c.variantId = vid; need--; }
+      }
+    }
+  }
+}
+
 /** Beban Guru: jp per (subjectId, teacherId). */
 export function bebanGuru(assignments: Assignment[]): Map<string, number> {
   const m = new Map<string, number>();

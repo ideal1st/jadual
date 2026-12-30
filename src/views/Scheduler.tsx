@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMasters, useSemester, useStore } from '../store';
 import { Day, DAYS, ScheduleCell, Slot } from '../types';
 import { materializeWeek, weeklyLessonSlots } from '../lib/template';
-import { scheduledTallies, subjectById, teacherById, teacherClashes } from '../lib/curriculum';
+import { applyVariantTags, scheduledTallies, subjectById, teacherById, teacherClashes } from '../lib/curriculum';
 import { preflight, validate } from '../lib/scheduleChecks';
 import { SolverInput, SolverResult } from '../lib/solver';
 
@@ -63,6 +63,7 @@ export default function Scheduler() {
           }
         }
       }
+      applyVariantTags(s);
     });
 
   const moveCell = (src: ScheduleCell, day: Day, slotIdx: number) =>
@@ -100,6 +101,7 @@ export default function Scheduler() {
         if (a.teacherId && c.teacherId !== a.teacherId) { updated++; return [{ ...c, teacherId: a.teacherId }]; }
         return [c];
       });
+      applyVariantTags(s);
     });
     setLastRun(`Resync pengampu: ${updated} sel disesuaikan, ${dropped} sel dihapus`);
   };
@@ -130,7 +132,7 @@ export default function Scheduler() {
     workerRef.current = w;
     w.onmessage = (e: MessageEvent<SolverResult>) => {
       const r = e.data;
-      updateSemester(s => { s.schedule = r.cells; });
+      updateSemester(s => { s.schedule = r.cells; applyVariantTags(s); });
       setLastRun(`Selesai: ${r.cells.length} sel, ${r.unplaced.length} blok tak terpasang, ${r.clashes.length} bentrok`);
       setBusy(false); w.terminate();
     };
@@ -201,7 +203,7 @@ export default function Scheduler() {
                       >
                         {c ? (
                           <>
-                            <div className="subj">{subjectById(m.subjects, c.subjectId)?.aliases[0] ?? subjectById(m.subjects, c.subjectId)?.name}</div>
+                            <div className="subj">{subjectById(m.subjects, c.variantId ?? c.subjectId)?.aliases[0] ?? subjectById(m.subjects, c.variantId ?? c.subjectId)?.name}</div>
                             <div className="tch">{teacherById(m.teachers, c.teacherId)?.name} {c.locked ? '🔒' : ''}</div>
                           </>
                         ) : <span className="mut">·</span>}

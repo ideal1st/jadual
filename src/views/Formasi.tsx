@@ -1,5 +1,5 @@
 import { useMasters, useSemester, useStore } from '../store';
-import { curriculumJP, teacherById } from '../lib/curriculum';
+import { curriculumJP, subjectById, teacherById } from '../lib/curriculum';
 
 export default function Formasi() {
   const { data, updateSemester } = useStore();
@@ -59,6 +59,11 @@ export default function Formasi() {
                             {staleTch && <option value={a!.teacherId}>{tch?.name ?? a!.teacherId} (nonaktif)</option>}
                           </select>
                           <b>{jp}</b>
+                          {a?.variants?.length ? (
+                            <span className="tag" title="Sebagian JP tampil dgn nama lain di jadwal">
+                              {a.variants.map(v => `+${v.n} ${subjectById(m.subjects, v.subjectId)?.code ?? '?'}`).join(' ')}
+                            </span>
+                          ) : null}
                         </span>
                       )}
                     </td>

@@ -41,8 +41,10 @@ export default function Print() {
 
   const recap = (rmb: string) => {
     const tally = new Map<string, number>();
-    for (const c of sem.schedule.filter(x => x.rombelId === rmb))
-      tally.set(c.subjectId, (tally.get(c.subjectId) ?? 0) + 1);
+    for (const c of sem.schedule.filter(x => x.rombelId === rmb)) {
+      const sid = c.variantId ?? c.subjectId;
+      tally.set(sid, (tally.get(sid) ?? 0) + 1);
+    }
     return [...tally.entries()].map(([sid, n]) => ({ subj: subjectById(m.subjects, sid)!, n }))
       .sort((a, b) => m.subjects.indexOf(a.subj) - m.subjects.indexOf(b.subj));
   };
@@ -94,7 +96,7 @@ export default function Print() {
                   ) : cells.map((c, i) =>
                     c.black ? <td key={i} className="black" /> :
                     c.tahfizh ? <td key={i}><b>TAHFIZH AL-QUR'AN</b></td> :
-                    <td key={i} className="subj">{c.cell ? printAlias(subjectById(m.subjects, c.cell.subjectId)!) : ''}</td>,
+                    <td key={i} className="subj">{c.cell ? printAlias(subjectById(m.subjects, c.cell.variantId ?? c.cell.subjectId)!) : ''}</td>,
                   )}
                 </tr>,
                 <tr key={`${ri}-t`} className="zx">
@@ -188,7 +190,7 @@ export default function Print() {
                   {allTfz ? <td colSpan={6}><b>TAHFIZH AL-QUR'AN</b></td> :
                     cs.map((c, i) => c.black ? <td key={i} className="black" /> :
                       c.tahfizh ? <td key={i}><b>{t.duties.tahfizh ? 'TAHFIZH' : ''}</b></td> :
-                      <td key={i} className="subj">{c.cell ? printAlias(subjectById(m.subjects, c.cell.subjectId)!) : ''}</td>)}
+                      <td key={i} className="subj">{c.cell ? printAlias(subjectById(m.subjects, c.cell.variantId ?? c.cell.subjectId)!) : ''}</td>)}
                 </tr>,
                 <tr key={`${ri}-t`} className="zx">
                   {allTfz ? <td colSpan={6}>{t.duties.tahfizh ? `Tahfizh ${t.duties.tahfizh}` : ''}</td> :
@@ -244,7 +246,7 @@ export default function Print() {
                     <td className="time">{slot.jam}. {slot.start}–{slot.end}</td>
                     {rombels.map(r => {
                       const c = sem.schedule.find(x => x.rombelId === r.id && x.day === day && x.slotIdx === slotIdxAt(day, slot.jam!));
-                      const subj = c && subjectById(m.subjects, c.subjectId);
+                      const subj = c && subjectById(m.subjects, c.variantId ?? c.subjectId);
                       const tch = c && teacherById(m.teachers, c.teacherId);
                       return (
                         <td key={r.id} className="rk" style={tch ? { background: tColor.get(tch.id) } : undefined}>

@@ -465,3 +465,30 @@ user sees).
   item 4; Generate fills item 5.
 - Pengampu totals match curriculum sums per rombel; extras included.
 - `npx tsc -b` + `npm run build` clean.
+
+## Megaplan — Variant subjects / "pecah nama" (IMPLEMENTED)
+
+**Problem.** IKP for XII in Genap is 4 JP officially, but sometimes 2 of those
+slots run as teaching practice and must print as a different subject
+(IKP-PKM). Treating them as separate assignments double-counts the JP; editing
+the curriculum misstates the official structure.
+
+**Design.** Display-only relabeling on top of the parent's quota:
+
+- `Subject.variantOf?: ID` — marks a subject as a display variant of a parent
+  (extra-category, no curriculum row). Editable in Data Master ⚙ row.
+- `Assignment.variants?: { subjectId, n }[]` — per-rombel declaration: n of
+  this assignment's JP render under the variant name. Edited via the 🏷
+  popover on Pengampu rows (only shown when a variant exists for the subject).
+- `ScheduleCell.variantId?: ID` — tagged by `applyVariantTags(sem)` after
+  Generate, resync, and manual putCell. Quota/clashes/tallies still keyed on
+  `subjectId`; only display reads `variantId ?? subjectId`.
+- Render sites: Scheduler cell, Kelas + Asatidzah + Rekap printables, and the
+  class-doc recap table (tallies by effective subject so IKP-PKM shows its own
+  row). Formasi shows a `+n CODE` chip on staffed cells.
+- `validate()` warns on: variant total > JP, non-variant subject declared,
+  stray cell tags without a declaration.
+- Seed: `PKM` carries `variantOf: 'sub_IKP'`.
+
+**Limits.** Variant cells keep the parent's teacher (same person runs the
+practice). Per-semester by nature — Ganjil unaffected.

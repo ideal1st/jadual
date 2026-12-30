@@ -37,7 +37,7 @@ export const SEED_SUBJECTS: Subject[] = [
   S('TIK', 'TIK', 'extra', [], undefined, 2, true,
     { jointPairs: [['rmb_VIII-B', 'rmb_X-B']] }),
   S('KON', 'Konsultasi', 'extra'),
-  S('PKM', 'IKP-PKM', 'extra'),
+  S('PKM', 'IKP-PKM', 'extra', [], undefined, 2, false, { variantOf: 'sub_IKP' }),
   S('UTF', 'Ushul Tafsir', 'extra'),
   S('KHT', 'Khithobah', 'extra'),
   S('TJW', 'Tajwid', 'extra'),
