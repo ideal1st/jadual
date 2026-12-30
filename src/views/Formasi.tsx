@@ -1,5 +1,5 @@
 import { useMasters, useSemester, useStore } from '../store';
-import { curriculumJP } from '../lib/curriculum';
+import { curriculumJP, teacherById } from '../lib/curriculum';
 
 export default function Formasi() {
   const { data, updateSemester } = useStore();
@@ -46,14 +46,17 @@ export default function Formasi() {
                 {rombels.map(r => {
                   const jp = curriculumJP(sem, s.id, r.id);
                   const a = getAsg(s.id, r.id);
+                  const tch = a ? teacherById(m.teachers, a.teacherId) : undefined;
+                  const staleTch = !!a?.teacherId && (!tch || !tch.active);
                   return (
                     <td key={r.id} colSpan={2} className={jp === 0 ? 'zero' : ''}>
                       {jp > 0 && (
-                        <span className="row" style={{ gap: 4 }}>
-                          <select value={a?.teacherId ?? ''} style={{ maxWidth: 150 }}
+                        <span className={`row${a?.teacherId ? '' : ' need'}`} style={{ gap: 4 }}>
+                          <select value={a?.teacherId ?? ''} style={{ maxWidth: 150 }} className={staleTch ? 'bad' : ''}
                             onChange={e => setTeacher(s.id, r.id, e.target.value)}>
                             <option value="">—</option>
                             {teachers.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                            {staleTch && <option value={a!.teacherId}>{tch?.name ?? a!.teacherId} (nonaktif)</option>}
                           </select>
                           <b>{jp}</b>
                         </span>

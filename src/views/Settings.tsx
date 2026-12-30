@@ -11,6 +11,11 @@ export default function Settings() {
 
   const tc = sem?.time;
   const setTC = (fn: (t: TimeConfig) => void) => updateSemester(s => fn(s.time));
+  const tcWeek = tc ? materializeWeek(tc) : null;
+  // schedule cells sitting on slots that no longer exist under this TimeConfig
+  const orphans = sem && tcWeek
+    ? sem.schedule.filter(c => !tcWeek[c.day]?.[c.slotIdx]?.schedulable).length
+    : 0;
 
   return (
     <>
@@ -95,6 +100,18 @@ export default function Settings() {
             </tbody>
           </table>
           <p className="mut">Total slot pelajaran/minggu: <b>{weeklyLessonSlots(tc)}</b></p>
+          <div className="row">
+            <button className="sm" onClick={() => {
+              if (confirm(`Terapkan struktur jam "${sem.label}" ke SEMUA semester?`))
+                update(d => { for (const s of d.semesters) s.time = structuredClone(tc); });
+            }}>Terapkan ke semua semester</button>
+            {orphans > 0 && (
+              <button className="sm danger" onClick={() => {
+                if (confirm(`Hapus ${orphans} sel terjadwal yang berada di luar slot pelajaran?`))
+                  updateSemester(s => { s.schedule = s.schedule.filter(c => tcWeek![c.day]?.[c.slotIdx]?.schedulable); });
+              }}>Pangkas {orphans} sel di luar rentang</button>
+            )}
+          </div>
         </div>
       )}
 

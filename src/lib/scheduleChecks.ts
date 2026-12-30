@@ -28,6 +28,19 @@ export function validate(sem: Semester, subjects: Subject[], teachers: Teacher[]
     if (got !== a.jp)
       issues.push({ level: 'warn', msg: `${rName(a.rombelId)} ${subName(a.subjectId)}: ${got}/${a.jp} JP scheduled` });
   }
+  // Assignment↔curriculum drift for non-extra subjects (reconcile should prevent this — safety net)
+  const nonExtra = new Set(subjects.filter(s => s.category !== 'extra').map(s => s.id));
+  const activeTch = new Set(teachers.filter(t => t.active).map(t => t.id));
+  for (const a of sem.assignments) {
+    if (nonExtra.has(a.subjectId)) {
+      const cp = sem.curriculum[a.subjectId]?.[a.rombelId] ?? 0;
+      if (cp === 0) issues.push({ level: 'warn', msg: `${rName(a.rombelId)} ${subName(a.subjectId)}: ada pengampu tapi JP struktur = 0` });
+      else if (cp !== a.jp) issues.push({ level: 'warn', msg: `${rName(a.rombelId)} ${subName(a.subjectId)}: JP ${a.jp} ≠ struktur ${cp}` });
+    }
+    if (a.teacherId && !activeTch.has(a.teacherId))
+      issues.push({ level: 'warn', msg: `${rName(a.rombelId)} ${subName(a.subjectId)}: guru nonaktif/tidak dikenal` });
+  }
+
   // Cells with no assignment
   for (const c of sem.schedule)
     if (!sem.assignments.some(a => a.rombelId === c.rombelId && a.subjectId === c.subjectId && a.teacherId === c.teacherId))
@@ -39,8 +52,13 @@ export function validate(sem: Semester, subjects: Subject[], teachers: Teacher[]
     issues.push({ level: 'error', msg: `${tName} bentrok ${cl.day} slot ${cl.slotIdx} (${cs_names(cl.cells, rombels)})` });
   }
 
-  // Tahfidz slots vs curriculum Tahfidz JP
+  // Cells on non-schedulable slots (e.g. after shrinking the time structure)
   const week = materializeWeek(sem.time);
+  const orphans = sem.schedule.filter(c => !week[c.day]?.[c.slotIdx]?.schedulable).length;
+  if (orphans)
+    issues.push({ level: 'warn', msg: `${orphans} sel terjadwal di luar slot pelajaran — pangkas di Pengaturan` });
+
+  // Tahfidz slots vs curriculum Tahfidz JP
   const tfSubject = subjects.find(s => s.category === 'tahfidz');
   if (tfSubject)
     for (const r of rombels) {

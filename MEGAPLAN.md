@@ -388,3 +388,80 @@ jam rows.
 - Zebra visible on jam 3–4 and 7–8 blocks in-browser and in a printed/archived
   copy; class docs unchanged.
 - `npx tsc -b` + `npm run build` clean.
+
+## Megaplan — Semester↔Pengaturan linkage + workflow polish (IMPLEMENTED)
+
+**Problem 1.** `sem.time` is already per-semester — Pengaturan's "Struktur Hari
+& Jam" card edits `sem.time` of the ACTIVE semester and switches correctly.
+The real gap: `addSemester()` (Dashboard) seeds `time: defaultTimeConfig()`,
+so a newly created semester ignores the time structure the user already tuned.
+There is also no way to propagate a bell-time change to other semesters, and
+shrinking the slot structure leaves orphan schedule cells/pins silently.
+
+**Problem 2.** The app has a canonical setup flow but never states it — users
+land on "Semester" and must guess that Pengaturan (last nav item) is step 1.
+
+### A. Semester-linked settings
+
+- `addSemester()` (no-base path): new semester clones the ACTIVE semester's
+  `time` via structuredClone instead of `defaultTimeConfig()`. Curriculum +
+  assignments still come from `seedSemester()` (the subject-catalog template
+  users already accept). Add a small checkbox "Mulai dari template default"
+  for the rare hard-reset case.
+- Auto-activate the new semester (`setActiveSemester(s.id)`) — creating then
+  clicking "Buka" is a pointless extra step today.
+- Settings time card gains a subtle action: "Terapkan struktur jam ini ke
+  semua semester" (confirm dialog; deep-copies `tc` into every `s.time`).
+  Covers the mid-year bell-change case without a per-semester picker.
+- Guard rail on shrinking structure: before persisting a TimeConfig that
+  removes schedulable slots, count cells whose `slotIdx` is no longer a
+  lesson slot in `materializeWeek(newTc)` → confirm "N sel di luar rentang
+  akan dihapus"; prune them + count orphaned `pinnedSlots` as a warn in
+  `validate()` ("pin di luar slot pelajaran").
+
+### B. Pengampu Total row — DONE
+
+`tfoot` per rombel card: `Total (N mapel)` + summed JP (extras → `a.jp`,
+non-extras → `curriculumJP` — same value displayed, so totals match what the
+user sees).
+
+### C. Workflow refinement
+
+1. **Kesiapan checklist** — a derived-state card on the Semester page for the
+   active semester, ordered by the canonical flow, each row ✓ / ⚠ + "Buka →":
+   1. Struktur jam & branding (Pengaturan)
+   2. Data master lengkap (Data Master)
+   3. Kurikulum terisi — ≥1 cell > 0 (Struktur)
+   4. Semua mapel ada guru — unstaffed count = 0 (Pengampu/Formasi)
+   5. Jadwal terisi — sel terjadwal vs total JP (Scheduler)
+   6. Arsip approval dibuat (Cetak/Struktur)
+   Pure derived state, no schema change; doubles as the "next step" hint.
+2. **Empty-state hints** — one-liner per view when its prerequisite is
+   missing: Pengampu "Kurikulum masih kosong — isi di Struktur atau impor
+   Excel"; Scheduler banner "N mapel belum ada guru — lengkapi di Pengampu";
+   Generate disabled with tooltip when assignments = 0.
+3. **Label micro-fixes** — semester row button "Buka" → "Aktifkan" (it IS
+   activation, not just viewing). Nav rename "Semester" → "Beranda" is
+   optional; the card hosts archives + imports + the new checklist.
+4. **Optional later**: unify Formasi & Pengampu behind a view toggle (same
+   store, two lenses — matrix vs per-rombel list). Keep both for now; the
+   checklist points users at the right one.
+
+### Files
+
+- `src/views/Dashboard.tsx` — `addSemester()` time-clone + template checkbox +
+  auto-activate; "Aktifkan" label; checklist card.
+- `src/views/Settings.tsx` — "Terapkan ke semua semester" + shrink guard.
+- `src/lib/scheduleChecks.ts` — out-of-range pin warning.
+- `src/views/Pengampu.tsx` — Total row (done), empty-state hint.
+- `src/views/Scheduler.tsx` — unstaffed banner + Generate guard.
+
+### Verification
+
+- Create semester → Pengaturan shows the previous semester's times, not
+  defaults; template checkbox gives true defaults.
+- "Terapkan ke semua" propagates; shrink guard counts/prunes cells correctly.
+- Checklist flips: empty curriculum → ⚠ on item 3; staffing a rombel clears
+  item 4; Generate fills item 5.
+- Pengampu totals match curriculum sums per rombel; extras included.
+- `npx tsc -b` + `npm run build` clean.

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useMasters, useSemester, useStore } from '../store';
 import { ArchivedDoc, uid } from '../types';
-import { categoryBreakdown, curriculumJP } from '../lib/curriculum';
+import { categoryBreakdown, curriculumJP, reconcileAssignments } from '../lib/curriculum';
 import { titleCase } from '../lib/aliases';
 import { archiveLabel, ensureSnapshot, inlineImages, serializeBundle } from '../lib/archive';
 
@@ -20,6 +20,7 @@ export default function Struktur() {
     updateSemester(s => {
       if (!s.curriculum[sid]) s.curriculum[sid] = {};
       s.curriculum[sid][rid] = v;
+      reconcileAssignments(s, m.subjects, { subjectId: sid, rombelId: rid });
     });
 
   const totals = rombels.map(r =>

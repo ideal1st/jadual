@@ -43,6 +43,8 @@ label.f > input, label.f > select { color: var(--ink); }
 .tag { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; background: #e6efe9; color: var(--green); }
 .tag.warn { background: #fdf0e3; color: var(--warn); }
 .tag.err { background: #fbeaea; color: var(--err); }
+.need { outline: 1px dashed var(--warn); border-radius: 4px; padding: 2px 5px; color: var(--warn); }
+select.bad { border-color: var(--err); color: var(--err); }
 
 .issues { font-size: 12px; }
 .issues li { margin: 2px 0; }

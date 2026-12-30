@@ -31,6 +31,31 @@ export function categoryBreakdown(sem: Semester, subjects: Subject[], rombelId: 
   };
 }
 
+/** Reconcile non-extra assignments to the curriculum matrix: assignments whose
+ *  curriculum JP became 0 are dropped (with their schedule cells); JP mismatches
+ *  are resynced. Extras (no curriculum row) are never touched. */
+export function reconcileAssignments(
+  sem: Semester,
+  subjects: Subject[],
+  scope?: { subjectId: ID; rombelId: ID },
+): { removed: number; resynced: number } {
+  const nonExtra = new Set(subjects.filter(s => s.category !== 'extra').map(s => s.id));
+  let removed = 0, resynced = 0;
+  sem.assignments = sem.assignments.filter(a => {
+    if (!nonExtra.has(a.subjectId)) return true;
+    if (scope && (a.subjectId !== scope.subjectId || a.rombelId !== scope.rombelId)) return true;
+    const cp = sem.curriculum[a.subjectId]?.[a.rombelId] ?? 0;
+    if (cp === 0) {
+      removed++;
+      sem.schedule = sem.schedule.filter(c => !(c.rombelId === a.rombelId && c.subjectId === a.subjectId));
+      return false;
+    }
+    if (a.jp !== cp) { a.jp = cp; resynced++; }
+    return true;
+  });
+  return { removed, resynced };
+}
+
 /** Beban Guru: jp per (subjectId, teacherId). */
 export function bebanGuru(assignments: Assignment[]): Map<string, number> {
   const m = new Map<string, number>();

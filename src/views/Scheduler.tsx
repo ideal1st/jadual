@@ -32,6 +32,11 @@ export default function Scheduler() {
   const preIssues = preflight(sem, m.subjects, m.teachers, rombels);
   const issues = [...validate(sem, m.subjects, m.teachers, rombels), ...preIssues];
   const weekly = weeklyLessonSlots(sem.time);
+  // non-extra curriculum rows with no assignment yet
+  const unstaffed = m.subjects.filter(s => s.category !== 'extra')
+    .reduce((n, s) => n + rombels.filter(r =>
+      (sem.curriculum[s.id]?.[r.id] ?? 0) > 0 &&
+      !sem.assignments.some(a => a.subjectId === s.id && a.rombelId === r.id)).length, 0);
 
   const cellAt = (rmb: string, day: Day, slotIdx: number) =>
     sem.schedule.find(c => c.rombelId === rmb && c.day === day && c.slotIdx === slotIdx);
@@ -147,7 +152,9 @@ export default function Scheduler() {
       <div className="row toolbar">
         <h2 style={{ marginRight: 'auto' }}>Scheduler — {sem.label}</h2>
         <span className="mut">{weekly} slot/minggu</span>
-        <button className="primary" disabled={busy} onClick={generate}>{busy ? 'Menyusun…' : '⚡ Generate'}</button>
+        <button className="primary" disabled={busy || !sem.assignments.length}
+          title={!sem.assignments.length ? 'Belum ada assignment — isi Pengampu/Formasi dulu' : ''}
+          onClick={generate}>{busy ? 'Menyusun…' : '⚡ Generate'}</button>
         <button onClick={() => updateSemester(s => { s.schedule.forEach(c => { c.locked = true; }); })}>🔒 Semua</button>
         <button onClick={() => updateSemester(s => { s.schedule.forEach(c => { c.locked = false; }); })}>Lepas kunci</button>
         <button onClick={resync}>Samakan dgn pengampu</button>
@@ -155,6 +162,12 @@ export default function Scheduler() {
         <button onClick={() => updateSemester(s => { s.schedule = []; })}>Reset total</button>
         {lastRun && <span className="tag">{lastRun}</span>}
       </div>
+
+      {unstaffed > 0 && (
+        <p className="need" style={{ display: 'inline-block', margin: '4px 0' }}>
+          ⚠ {unstaffed} mapel belum ada guru — lengkapi di Pengampu / Formasi
+        </p>
+      )}
 
       <div className="card sched-wrap">
         <table className="grid sched">

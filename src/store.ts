@@ -3,6 +3,13 @@ import { create } from 'zustand';
 import { AppData, Branding, Rombel, Semester, Subject, Teacher } from './types';
 import { loadState, saveStateDebounced } from './db';
 import { seedAppData } from './seed';
+import { reconcileAssignments } from './lib/curriculum';
+
+/** Heal assignment↔curriculum drift for one semester (snapshot-aware subjects). */
+function healSemester(d: AppData, s: Semester): boolean {
+  const r = reconcileAssignments(s, s.snapshot?.subjects ?? d.subjects);
+  return r.removed > 0 || r.resynced > 0;
+}
 
 export type ViewName =
   | 'dashboard' | 'master' | 'struktur' | 'formasi' | 'beban'
@@ -29,11 +36,22 @@ export const useStore = create<Store>((set, get) => ({
 
   init: async () => {
     const data = await loadState();
+    let healed = false;
+    for (const s of data.semesters) healed = healSemester(data, s) || healed;
     set({ data, activeSemesterId: data.semesters[0]?.id ?? null });
+    if (healed) saveStateDebounced(data);
   },
 
   setView: view => set({ view }),
-  setActiveSemester: activeSemesterId => set({ activeSemesterId }),
+  setActiveSemester: activeSemesterId => {
+    const d = get().data;
+    const s = d?.semesters.find(x => x.id === activeSemesterId);
+    if (d && s && healSemester(d, s)) {
+      set({ data: structuredClone(d) });
+      saveStateDebounced(d);
+    }
+    set({ activeSemesterId });
+  },
 
   update: fn => {
     const d = structuredClone(get().data!);

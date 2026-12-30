@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMasters, useSemester, useStore } from '../store';
 import { materializeWeek } from '../lib/template';
 import { DAYS, Day } from '../types';
-import { subjectById } from '../lib/curriculum';
+import { curriculumJP, subjectById, teacherById } from '../lib/curriculum';
 
 export default function Pengampu() {
   const { data, updateSemester } = useStore();
@@ -36,6 +36,12 @@ export default function Pengampu() {
     sem.assignments
       .filter(a => a.rombelId === rid)
       .sort((a, b) => (subOrder.get(a.subjectId) ?? 99) - (subOrder.get(b.subjectId) ?? 99));
+
+  const hasCurr = Object.values(sem.curriculum).some(row => Object.values(row).some(v => v > 0));
+
+  const unstaffed = (rid: string) =>
+    m.subjects.filter(s => s.category !== 'extra' && curriculumJP(sem, s.id, rid) > 0 &&
+      !sem.assignments.some(a => a.subjectId === s.id && a.rombelId === rid));
 
   const setTeacher = (a: { subjectId: string; rombelId: string }, tid: string) =>
     updateSemester(s => {
@@ -75,6 +81,11 @@ export default function Pengampu() {
     <>
       <h2>Pengampu — {sem.label}</h2>
       <p className="mut">Daftar vertikal per rombel (No. | Kelas | Mapel | Nama) — sumber untuk Scheduler. Baris extra (Jurnal, TIK, …) ditambahkan di bawah.</p>
+      {!hasCurr && (
+        <p className="need" style={{ display: 'inline-block' }}>
+          ⚠ Kurikulum masih kosong — isi di <b>Struktur Kurikulum</b>, atau impor Excel / tempel TSV di halaman Semester.
+        </p>
+      )}
 
       <div className="card row">
         <select value={addSub} onChange={e => setAddSub(e.target.value)}>
@@ -103,17 +114,22 @@ export default function Pengampu() {
                 {listFor(r.id).map((a, i) => {
                   const subj = subjectById(m.subjects, a.subjectId);
                   const extra = subj?.category === 'extra';
+                  const tch = teacherById(m.teachers, a.teacherId);
+                  const staleTch = a.teacherId && (!tch || !tch.active);
                   return (
                     <tr key={a.subjectId}>
                       <td className="num">{i + 1}</td>
                       <td>{subj?.aliases[0] ?? subj?.name} {extra && <span className="tag">extra</span>}</td>
                       <td>
-                        <select value={a.teacherId} onChange={e => setTeacher(a, e.target.value)}>
+                        <select value={a.teacherId} onChange={e => setTeacher(a, e.target.value)} className={staleTch ? 'bad' : ''}>
                           <option value="">—</option>
                           {teachers.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                          {staleTch && <option value={a.teacherId}>{tch?.name ?? a.teacherId} (nonaktif)</option>}
                         </select>
                       </td>
-                      <td className="num"><input className="jp" type="text" value={a.jp} onChange={e => setJP(a, +e.target.value)} /></td>
+                      <td className="num">{extra
+                        ? <input className="jp" type="text" value={a.jp} onChange={e => setJP(a, +e.target.value)} />
+                        : <b>{curriculumJP(sem, a.subjectId, r.id)}</b>}</td>
                       <td className="num" style={{ whiteSpace: 'nowrap' }}>
                         {extra && <button className={`sm${a.pinnedSlots?.length ? ' primary' : ''}`}
                           title={a.pinnedSlots?.length ? `Ter-pin (${a.pinnedSlots.length}) — klik untuk atur` : 'Atur pin slot'}
@@ -124,7 +140,24 @@ export default function Pengampu() {
                   );
                 })}
               </tbody>
+              <tfoot>
+                <tr>
+                  <td></td>
+                  <td><b>Total</b> <span className="mut">({listFor(r.id).length} mapel)</span></td>
+                  <td></td>
+                  <td className="num"><b>{listFor(r.id).reduce((n, a) =>
+                    n + (subjectById(m.subjects, a.subjectId)?.category === 'extra'
+                      ? a.jp
+                      : curriculumJP(sem, a.subjectId, r.id)), 0)}</b></td>
+                  <td></td>
+                </tr>
+              </tfoot>
             </table>
+            {unstaffed(r.id).length > 0 && (
+              <div className="need" style={{ marginTop: 6 }}>
+                ⚠ {unstaffed(r.id).length} mapel belum ada guru: {unstaffed(r.id).map(s => s.code).join(', ')}
+              </div>
+            )}
           </div>
         ))}
       </div>

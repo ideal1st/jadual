@@ -1,15 +1,19 @@
 import { useRef, useState } from 'react';
-import { useStore } from '../store';
+import { useMasters, useStore, ViewName } from '../store';
 import { ArchiveEntry, Semester, uid } from '../types';
-import { defaultTimeConfig } from '../lib/template';
+import { defaultTimeConfig, weeklyLessonSlots } from '../lib/template';
 import { seedSemester } from '../seed';
 import { readWorkbook, rows as wbRows, parseKode, parseJenjang, parseFormasi, parsePengampu, parseScheduler, mergeMasters, ImportReport } from '../lib/excel';
 import { parsePaste } from '../lib/pasteparse';
+import { reconcileAssignments } from '../lib/curriculum';
+import { validate } from '../lib/scheduleChecks';
 import { buildStandaloneHtml, downloadText, ensureSnapshot, openBlobHtml, parseBundle, safeFilename, snapshotOf } from '../lib/archive';
 
 export default function Dashboard() {
-  const { data, activeSemesterId, setActiveSemester, update, exportJSON, importJSON } = useStore();
+  const { data, activeSemesterId, setActiveSemester, setView, update, exportJSON, importJSON } = useStore();
+  const m = useMasters();
   const [label, setLabel] = useState('');
+  const [useTemplate, setUseTemplate] = useState(false);
   const [paste, setPaste] = useState('');
   const [report, setReport] = useState<ImportReport | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -18,10 +22,16 @@ export default function Dashboard() {
   if (!data) return null;
 
   const addSemester = (base?: Semester) => {
+    const active = data.semesters.find(s => s.id === activeSemesterId);
     const s: Semester = base
       ? { ...structuredClone(base), id: uid(), label: label || `${base.label} (salinan)`, archives: [], snapshot: undefined }
-      : { ...seedSemester(), id: uid(), label: label || 'Semester baru', schedule: [] };
+      : {
+          ...seedSemester(), id: uid(), label: label || 'Semester baru', schedule: [],
+          // inherit the active semester's time structure unless "template default" is checked
+          time: !useTemplate && active ? structuredClone(active.time) : defaultTimeConfig(),
+        };
     update(d => { d.semesters.push(s); });
+    setActiveSemester(s.id);
     setLabel('');
   };
 
@@ -77,6 +87,7 @@ export default function Dashboard() {
           const cells = parseScheduler(wbRows(wb, sched), d.subjects, d.teachers, d.rombels, sem.time, rep);
           sem.schedule = cells; rep.scheduleCells += cells.length;
         }
+        reconcileAssignments(sem, sem.snapshot?.subjects ?? d.subjects);
       });
     }
     setReport(rep);
@@ -97,6 +108,7 @@ export default function Dashboard() {
         const asg = parseFormasi(m, d.subjects, d.teachers, d.rombels);
         mergeAssignments(sem, asg); rep.assignments = asg.length;
       }
+      reconcileAssignments(sem, sem.snapshot?.subjects ?? d.subjects);
     });
     setReport(rep);
   };
@@ -127,7 +139,7 @@ export default function Dashboard() {
                 <td className="num">{s.schedule.length}</td>
                 <td className="num">{s.archives?.length ?? 0}</td>
                 <td className="num">
-                  <button className="sm" onClick={() => setActiveSemester(s.id)}>Buka</button>{' '}
+                  <button className="sm" onClick={() => setActiveSemester(s.id)}>Aktifkan</button>{' '}
                   <button className="sm" onClick={() => addSemester(s)}>Duplikat</button>{' '}
                   <button className="sm danger" onClick={() => removeSemester(s)}>Hapus</button>
                 </td>
@@ -137,9 +149,32 @@ export default function Dashboard() {
         </table>
         <div className="row" style={{ marginTop: 10 }}>
           <input placeholder="Label semester baru" value={label} onChange={e => setLabel(e.target.value)} />
-          <button className="primary" onClick={() => addSemester()}>+ Semester baru (template default)</button>
+          <button className="primary" onClick={() => addSemester()}>+ Semester baru</button>
+          <label className="mut" style={{ fontSize: 12 }}>
+            <input type="checkbox" checked={useTemplate} onChange={e => setUseTemplate(e.target.checked)} /> Mulai dari template default
+          </label>
         </div>
+        <p className="mut" style={{ fontSize: 12 }}>
+          Semester baru mengikuti struktur jam semester aktif (lihat Pengaturan), kecuali template default dicentang.
+        </p>
       </div>
+
+      {active && m && (
+        <div className="card">
+          <h3>Kesiapan — {active.label}</h3>
+          <table className="grid" style={{ maxWidth: 760 }}>
+            <tbody>
+              {checklist(active, m).map((c, i) => (
+                <tr key={i}>
+                  <td style={{ width: 26 }}>{c.ok ? '✓' : '⚠'}</td>
+                  <td>{c.label}{c.detail && <> — <span className="mut">{c.detail}</span></>}</td>
+                  <td className="num"><button className="sm" onClick={() => setView(c.view)}>Buka →</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {active && (
         <div className="card">
@@ -257,6 +292,30 @@ export default function Dashboard() {
       </div>
     </>
   );
+}
+
+type Masters = NonNullable<ReturnType<typeof useMasters>>;
+
+/** Ordered setup checklist for the active semester — pure derived state. */
+function checklist(sem: Semester, m: Masters): { ok: boolean; label: string; detail?: string; view: ViewName }[] {
+  const hasCurr = Object.values(sem.curriculum).some(row => Object.values(row).some(v => v > 0));
+  const unstaffed = m.subjects.filter(s => s.category !== 'extra')
+    .reduce((n, s) => n + m.rombels.filter(r =>
+      (sem.curriculum[s.id]?.[r.id] ?? 0) > 0 &&
+      !sem.assignments.some(a => a.subjectId === s.id && a.rombelId === r.id)).length, 0);
+  const quota = sem.assignments.reduce((n, a) => n + a.jp, 0);
+  const issues = validate(sem, m.subjects, m.teachers, m.rombels);
+  const errs = issues.filter(i => i.level === 'error').length;
+  const nArch = sem.archives?.length ?? 0;
+  return [
+    { ok: true, label: 'Struktur jam & branding', detail: `${weeklyLessonSlots(sem.time)} slot pelajaran/minggu`, view: 'settings' },
+    { ok: true, label: 'Data master', detail: `${m.subjects.length} mapel · ${m.teachers.filter(t => t.active).length} guru aktif · ${m.rombels.length} rombel`, view: 'master' },
+    { ok: hasCurr, label: 'Kurikulum terisi', detail: hasCurr ? undefined : 'belum ada JP — isi Struktur atau impor Excel', view: 'struktur' },
+    { ok: hasCurr && unstaffed === 0, label: 'Pengampu lengkap', detail: !hasCurr ? 'menunggu kurikulum' : unstaffed ? `${unstaffed} mapel belum ada guru` : undefined, view: 'pengampu' },
+    { ok: quota > 0 && sem.schedule.length >= quota, label: 'Jadwal terisi', detail: `${sem.schedule.length}/${quota} sel`, view: 'scheduler' },
+    { ok: errs === 0, label: 'Validasi', detail: issues.length ? `${errs} error · ${issues.length - errs} warn` : undefined, view: 'scheduler' },
+    { ok: nArch > 0, label: 'Arsip approval', detail: nArch ? `${nArch} arsip` : 'belum ada — 📦 Arsipkan di Struktur/Cetak', view: 'print' },
+  ];
 }
 
 function mergeAssignments(sem: Semester, incoming: Semester['assignments']) {
