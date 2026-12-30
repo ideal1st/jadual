@@ -492,3 +492,31 @@ the curriculum misstates the official structure.
 
 **Limits.** Variant cells keep the parent's teacher (same person runs the
 practice). Per-semester by nature — Ganjil unaffected.
+
+## Megaplan — Solver transparency & validation hardening (IMPLEMENTED)
+
+**Problem.** A Generate run on Vercel produced 0/N for ARB/MAT/PJK with no
+explanation — `SolverResult.unplaced` existed but the UI only showed a count.
+Compounding factors: locked imported cells bypass all constraints silently,
+`preflight()` silently skips `jp>0 && !teacherId` assignments, frozen-semester
+snapshots hide Data Master edits with no warning outside Print, and the Tahfizh
+0-slot warning fired on legitimate configs.
+
+**Shipped.**
+
+- Scheduler: unplaced breakdown card (aggregated per rombel×subject, JP +
+  advisory hint: slot rombel habis / window hari/jam / window hari/jam — guru
+  penuh / tak muat) + "N terkunci" toolbar count. The guru-penuh hint compares
+  total demand of the subject across rombels sharing the teacher against the
+  teacher's free slots inside the subject's day/jam window.
+- preflight: error on `jp>0 && !teacherId`; joint-pair missing-member warning
+  now hints when the rombel is covered only by a variant declaration
+  ("varian tidak dihitung sbg assignment").
+- validate: window-violation messages mark locked cells "(terkunci)";
+  Tahfizh warning only when tfSlots > 0 && mismatch.
+- App: global freeze banner when the active semester serves a snapshot.
+
+**Note — TIK.** `jointPairs` resolves against real `sem.assignments`; variant
+declarations never create assignments, so a variant-only subject cannot satisfy
+a pair. For joint placement (VIII-B + X-B running TIK together), TIK needs real
+extra assignments — the variant feature is label-only (IKP-PKM use case).

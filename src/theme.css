@@ -44,6 +44,7 @@ label.f > input, label.f > select { color: var(--ink); }
 .tag.warn { background: #fdf0e3; color: var(--warn); }
 .tag.err { background: #fbeaea; color: var(--err); }
 .need { outline: 1px dashed var(--warn); border-radius: 4px; padding: 2px 5px; color: var(--warn); }
+.freeze-banner { background: #fdf0e3; color: var(--warn); border: 1px solid #ecd9bd; border-radius: 6px; padding: 6px 10px; margin-bottom: 10px; font-size: 12px; }
 select.bad { border-color: var(--err); color: var(--err); }
 
 .issues { font-size: 12px; }

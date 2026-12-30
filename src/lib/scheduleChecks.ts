@@ -82,7 +82,7 @@ export function validate(sem: Semester, subjects: Subject[], teachers: Teacher[]
     for (const r of rombels) {
       const tfJP = sem.curriculum[tfSubject.id]?.[r.id] ?? 0;
       const tfSlots = DAYS.reduce((n, d) => n + week[d].filter(s => s.kind === 'tahfizh').length, 0);
-      if (tfJP > 0 && tfJP !== tfSlots)
+      if (tfSlots > 0 && tfJP !== tfSlots)
         issues.push({ level: 'warn', msg: `Tahfizh: curriculum ${tfJP} JP but template has ${tfSlots} slots/week` });
       break; // same template for all classes; one check is enough
     }
@@ -102,7 +102,7 @@ export function validate(sem: Semester, subjects: Subject[], teachers: Teacher[]
       const jam = week[c.day]?.[c.slotIdx]?.jam;
       if ((s.allowedDays?.length && !s.allowedDays.includes(c.day)) ||
           (s.allowedJams?.length && jam !== undefined && !s.allowedJams.includes(jam)))
-        issues.push({ level: 'warn', msg: `${rName(c.rombelId)} ${subName(c.subjectId)} @${c.day}#${jam ?? c.slotIdx}: di luar hari/jam yang diizinkan` });
+        issues.push({ level: 'warn', msg: `${rName(c.rombelId)} ${subName(c.subjectId)} @${c.day}#${jam ?? c.slotIdx}: di luar hari/jam yang diizinkan${c.locked ? ' (terkunci)' : ''}` });
     }
   }
 
@@ -172,6 +172,9 @@ export function preflight(sem: Semester, subjects: Subject[], teachers: Teacher[
   for (const a of sem.assignments) {
     const s = subjects.find(x => x.id === a.subjectId);
     if (!s) continue;
+    // Assignments without a teacher are silently skipped by the solver
+    if (a.jp > 0 && !a.teacherId)
+      issues.push({ level: 'error', msg: `${rName(a.rombelId)} ${subName(a.subjectId)}: JP tanpa guru — dilewati solver` });
     // Unsplittable feasibility
     if (s.splittable === false && a.jp > maxDay)
       issues.push({ level: 'error', msg: `${rName(a.rombelId)} ${subName(a.subjectId)}: ${a.jp} JP tidak-splittable > hari terpanjang (${maxDay} slot)` });
@@ -213,8 +216,14 @@ export function preflight(sem: Semester, subjects: Subject[], teachers: Teacher[
     (s.jointPairs ?? []).forEach((group, gi) => {
       const members = group.map(rid => sem.assignments.find(a => a.subjectId === s.id && a.rombelId === rid));
       const labels = group.map(rName).join('+');
-      if (members.some(m => !m))
-        issues.push({ level: 'warn', msg: `${subName(s.id)} pasangan ${gi + 1} (${labels}): rombel tanpa assignment` });
+      if (members.some(m => !m)) {
+        const variantOnly = group.filter((rid, i) => !members[i] &&
+          sem.assignments.some(a => a.rombelId === rid && (a.variants ?? []).some(v => v.subjectId === s.id)));
+        const hint = variantOnly.length
+          ? ` — ${variantOnly.map(rName).join(', ')} hanya sbg varian; varian tidak dihitung sbg assignment`
+          : '';
+        issues.push({ level: 'warn', msg: `${subName(s.id)} pasangan ${gi + 1} (${labels}): rombel tanpa assignment${hint}` });
+      }
       const real = members.filter((m): m is Assignment => !!m);
       if (new Set(real.map(m => m.teacherId)).size > 1)
         issues.push({ level: 'warn', msg: `${subName(s.id)} pasangan ${gi + 1} (${labels}): guru berbeda — gabungan tidak akan searah` });

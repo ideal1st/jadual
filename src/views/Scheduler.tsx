@@ -12,6 +12,7 @@ export default function Scheduler() {
   const m = useMasters();
   const [busy, setBusy] = useState(false);
   const [lastRun, setLastRun] = useState<string>('');
+  const [lastUnplaced, setLastUnplaced] = useState<SolverResult['unplaced']>([]);
   const [menu, setMenu] = useState<{ rmb: string; day: Day; slotIdx: number; x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -32,6 +33,7 @@ export default function Scheduler() {
   const preIssues = preflight(sem, m.subjects, m.teachers, rombels);
   const issues = [...validate(sem, m.subjects, m.teachers, rombels), ...preIssues];
   const weekly = weeklyLessonSlots(sem.time);
+  const lockedCount = sem.schedule.filter(c => c.locked).length;
   // non-extra curriculum rows with no assignment yet
   const unstaffed = m.subjects.filter(s => s.category !== 'extra')
     .reduce((n, s) => n + rombels.filter(r =>
@@ -115,7 +117,7 @@ export default function Scheduler() {
     if (preIssues.length &&
       !confirm(`${preIssues.length} peringatan preflight:\n\n${preIssues.slice(0, 10).map(i => `• ${i.msg}`).join('\n')}${preIssues.length > 10 ? `\n• … ${preIssues.length - 10} lagi` : ''}\n\nLanjut Generate?`))
       return;
-    setBusy(true); setLastRun('');
+    setBusy(true); setLastRun(''); setLastUnplaced([]);
     const input: SolverInput = {
       assignments: sem.assignments.filter(a => a.jp > 0 && a.teacherId),
       rombelIds: rombels.map(r => r.id),
@@ -134,6 +136,7 @@ export default function Scheduler() {
       const r = e.data;
       updateSemester(s => { s.schedule = r.cells; applyVariantTags(s); });
       setLastRun(`Selesai: ${r.cells.length} sel, ${r.unplaced.length} blok tak terpasang, ${r.clashes.length} bentrok`);
+      setLastUnplaced(r.unplaced);
       setBusy(false); w.terminate();
     };
     w.onerror = err => { setLastRun(`Error: ${err.message}`); setBusy(false); w.terminate(); };
@@ -149,11 +152,59 @@ export default function Scheduler() {
 
   const menuQuota = menu ? quota(menu.rmb) : [];
 
+  // Aggregate unplaced blocks per (rombel, subject) for the breakdown panel
+  const unplacedAgg = (() => {
+    const m2 = new Map<string, number>();
+    for (const u of lastUnplaced) {
+      const k = `${u.rombelId}|${u.subjectId}`;
+      m2.set(k, (m2.get(k) ?? 0) + u.jp);
+    }
+    return [...m2.entries()].map(([k, jp]) => {
+      const [rombelId, subjectId] = k.split('|');
+      return { rombelId, subjectId, jp };
+    });
+  })();
+
+  /** Advisory hint for why a block couldn't be seated (not solver-exact). */
+  const unplacedHint = (u: { rombelId: string; subjectId: string; jp: number }): string => {
+    const subj = m.subjects.find(s => s.id === u.subjectId);
+    const used = sem.schedule.filter(c => c.rombelId === u.rombelId).length;
+    if (weekly - used < u.jp) return 'slot rombel habis';
+    const a = sem.assignments.find(x => x.rombelId === u.rombelId && x.subjectId === u.subjectId);
+    if (subj && (subj.allowedDays?.length || subj.allowedJams?.length)) {
+      const dayOk = (d: Day) => !subj.allowedDays?.length || subj.allowedDays.includes(d);
+      const slotOk = (s: Slot) => s.schedulable && (!subj.allowedJams?.length || subj.allowedJams.includes(s.jam ?? -1));
+      // per-rombel capacity inside the window
+      const cap = DAYS.reduce((n, d) => dayOk(d) ? n + week[d].filter(slotOk).length : n, 0);
+      if (a && cap < a.jp) return 'window hari/jam';
+      // teacher capacity inside the same window (shared across rombels)
+      if (a?.teacherId) {
+        const tid = a.teacherId;
+        const teacherCap = DAYS.reduce((n, d) => dayOk(d)
+          ? n + week[d].map((s, i) => ({ s, i }))
+              .filter(x => slotOk(x.s) && !sem.schedule.some(c => c.teacherId === tid && c.day === d && c.slotIdx === x.i))
+              .length
+          : n, 0);
+        const demand = rombels.reduce((n, r) => {
+          const ra = sem.assignments.find(x => x.rombelId === r.id && x.subjectId === u.subjectId);
+          if (ra?.teacherId !== tid) return n;
+          return n
+            + sem.schedule.filter(c => c.rombelId === r.id && c.subjectId === u.subjectId).length
+            + lastUnplaced.filter(x => x.rombelId === r.id && x.subjectId === u.subjectId).reduce((s, x) => s + x.jp, 0);
+        }, 0);
+        if (demand > teacherCap) return 'window hari/jam — guru penuh';
+      }
+      return 'window hari/jam';
+    }
+    return 'tak muat — coba Lepas kunci';
+  };
+
   return (
     <>
       <div className="row toolbar">
         <h2 style={{ marginRight: 'auto' }}>Scheduler — {sem.label}</h2>
         <span className="mut">{weekly} slot/minggu</span>
+        {lockedCount > 0 && <span className="mut" title="Sel terkunci dipertahankan apa adanya — tidak dicek window/minBlock">{lockedCount} terkunci</span>}
         <button className="primary" disabled={busy || !sem.assignments.length}
           title={!sem.assignments.length ? 'Belum ada assignment — isi Pengampu/Formasi dulu' : ''}
           onClick={generate}>{busy ? 'Menyusun…' : '⚡ Generate'}</button>
@@ -169,6 +220,29 @@ export default function Scheduler() {
         <p className="need" style={{ display: 'inline-block', margin: '4px 0' }}>
           ⚠ {unstaffed} mapel belum ada guru — lengkapi di Pengampu / Formasi
         </p>
+      )}
+
+      {unplacedAgg.length > 0 && (
+        <div className="card" style={{ marginBottom: 8 }}>
+          <b>Blok tak terpasang ({unplacedAgg.length} mapel·rombel)</b>
+          <span className="mut" style={{ fontSize: 11 }}> — petunjuk bersifat indikatif</span>
+          <div className="row" style={{ alignItems: 'flex-start', flexWrap: 'wrap', gap: 14, marginTop: 6 }}>
+            {rombels.map(r => {
+              const items = unplacedAgg.filter(u => u.rombelId === r.id);
+              if (!items.length) return null;
+              return (
+                <div key={r.id} className="quota">
+                  <b>{r.label}</b>
+                  {items.map(u => (
+                    <div key={u.subjectId} className="warn" style={{ fontSize: 11 }}>
+                      {subjectById(m.subjects, u.subjectId)?.code ?? u.subjectId} ×{u.jp}JP — {unplacedHint(u)}
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       <div className="card sched-wrap">

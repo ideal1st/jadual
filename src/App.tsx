@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useStore, ViewName } from './store';
+import { useMasters, useStore, ViewName } from './store';
 import Dashboard from './views/Dashboard';
 import MasterData from './views/MasterData';
 import Struktur from './views/Struktur';
@@ -24,6 +24,7 @@ const VIEWS: { key: ViewName; label: string; el: () => JSX.Element | null }[] = 
 
 export default function App() {
   const { data, view, setView, init } = useStore();
+  const m = useMasters();
   useEffect(() => { init(); }, [init]);
   if (!data) return <main style={{ padding: 40 }}>Memuat…</main>;
   const Active = VIEWS.find(v => v.key === view)!.el;
@@ -37,7 +38,14 @@ export default function App() {
           </button>
         ))}
       </nav>
-      <main><Active /></main>
+      <main>
+        {m?.frozen && (
+          <div className="freeze-banner">
+            ❄ Master beku sejak {m.takenAt ? new Date(m.takenAt).toLocaleString('id-ID') : '—'} — perubahan Data Master tidak berlaku s.d. "Perbarui beku" di halaman Semester.
+          </div>
+        )}
+        <Active />
+      </main>
     </>
   );
 }
