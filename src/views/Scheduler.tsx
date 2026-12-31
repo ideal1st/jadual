@@ -132,8 +132,13 @@ export default function Scheduler() {
     };
     const w = new Worker(new URL('../lib/solver.worker.ts', import.meta.url), { type: 'module' });
     workerRef.current = w;
-    w.onmessage = (e: MessageEvent<SolverResult>) => {
+    w.onmessage = (e: MessageEvent<SolverResult & { __error?: string; __stack?: string }>) => {
       const r = e.data;
+      if (r.__error) {
+        console.error('Solver failed:', r.__stack || r.__error);
+        setLastRun(`Error: ${r.__error}`);
+        setBusy(false); w.terminate(); return;
+      }
       updateSemester(s => { s.schedule = r.cells; applyVariantTags(s); });
       setLastRun(`Selesai: ${r.cells.length} sel, ${r.unplaced.length} blok tak terpasang, ${r.clashes.length} bentrok`);
       setLastUnplaced(r.unplaced);

@@ -421,13 +421,21 @@ function evictAndPlace(
         const same = p.cells
           .filter(c => c.rombelId === occ.rombelId && c.subjectId === occ.subjectId && c.day === day)
           .sort((x, y) => x.slotIdx - y.slotIdx);
+        // expand to the maximal contiguous run — a single ±1 step leaves
+        // overlapping runs (shared cells) for blocks longer than 2 slots
         const rr: ScheduleCell[] = [occ];
-        for (const c of same) if (c.slotIdx === occ.slotIdx - 1) rr.unshift(c);
-        for (const c of same) if (c.slotIdx === occ.slotIdx + 1) rr.push(c);
+        for (let grew = true; grew;) {
+          grew = false;
+          for (const c of same) {
+            if (rr.includes(c)) continue;
+            if (c.slotIdx === rr[0].slotIdx - 1) { rr.unshift(c); grew = true; }
+            else if (c.slotIdx === rr[rr.length - 1].slotIdx + 1) { rr.push(c); grew = true; }
+          }
+        }
         runs.push(rr);
       }
       if (runs.length > 2 || runs.some(r => r.some(c => c.locked || c.joint))) continue;
-      const evicted = runs.flat();
+      const evicted = [...new Set(runs.flat())];
       p.cells = p.cells.filter(c => !evicted.includes(c));
       const mark = p.cells.length;
       for (const c of evicted) unoccupy(p, c.rombelId, c.subjectId, c.teacherId, c.day, c.slotIdx, teamIds, jointOk);
@@ -448,9 +456,9 @@ function evictAndPlace(
         placeBlock(p, b, day, target[0], slotIdxs, teamIds, jointOk);
         return true;
       }
-      // rollback
+      // rollback — slice, not length=, so a shorter array can never grow holes
       for (const c of p.cells.slice(mark)) unoccupy(p, c.rombelId, c.subjectId, c.teacherId, c.day, c.slotIdx, teamIds, jointOk);
-      p.cells.length = mark;
+      p.cells = p.cells.slice(0, mark);
       for (const c of evicted) { p.cells.push(c); occupy(p, c.rombelId, c.subjectId, c.teacherId, c.day, c.slotIdx, teamIds, jointOk); }
     }
   }
